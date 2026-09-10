@@ -3,13 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: |
+    QuickCart API.
+
+    All monetary amounts are integer cents in Australian dollars (A$5.99 is 599)
+    and are inclusive of GST at 10%. No amount is ever a decimal number: the
+    free-shipping threshold is an exact comparison at 6000 cents, which a
+    binary float cannot be trusted to make.
+
+    Cart identity travels in an opaque `quickcart_cart` cookie, set httpOnly
+    and SameSite=Lax on the first add-to-cart. Requests must therefore be made
+    same-origin (in development, through the Vite dev proxy) so the browser
+    sends it.
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: catalogue
+    description: Product catalogue
+  - name: cart
+    description: Shopping cart and its pricing
+  - name: checkout
+    description: Placing an order as a guest
 paths:
   /healthz:
     get:
@@ -24,7 +41,177 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /products:
+    get:
+      operationId: listProducts
+      tags: [catalogue]
+      summary: List the catalogue
+      description: Returns every product with its GST-inclusive price and availability.
+      responses:
+        "200":
+          description: The catalogue
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+
+  /cart:
+    get:
+      operationId: getCart
+      tags: [cart]
+      summary: Get the current cart, priced
+      description: |
+        Returns the caller's cart with its full pricing summary. A caller with
+        no cart cookie receives an empty cart, which carries no shipping charge
+        and no figures to display.
+      responses:
+        "200":
+          description: The priced cart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+
+  /cart/lines:
+    post:
+      operationId: addCartLine
+      tags: [cart]
+      summary: Add units of a product to the cart
+      description: |
+        Adding a product the cart already holds increases that line's quantity
+        rather than creating a second line for the same product. Issues the
+        cart cookie when the caller does not yet have one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCartLineRequest"
+      responses:
+        "200":
+          description: The repriced cart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /cart/lines/{productId}:
+    put:
+      operationId: setCartLineQuantity
+      tags: [cart]
+      summary: Set the quantity of a cart line
+      description: A quantity of zero removes the line.
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetCartLineQuantityRequest"
+      responses:
+        "200":
+          description: The repriced cart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: removeCartLine
+      tags: [cart]
+      summary: Remove a cart line
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: The repriced cart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /checkout:
+    post:
+      operationId: placeOrder
+      tags: [checkout]
+      summary: Place an order as a guest
+      description: |
+        Reprices the cart from live product records and rejects the order
+        (409) if `expectedTotalCents` no longer matches -- the price shown to
+        the shopper is the price that will be charged, never a stale one. On
+        success, the cart is emptied and the order's pricing is frozen exactly
+        as confirmed; it is never recomputed afterwards.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaceOrderRequest"
+      responses:
+        "201":
+          description: The order was placed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: |
+            The cart no longer matches `expectedTotalCents` (its price moved
+            since it was shown), or the cart is empty. When the cart moved,
+            the response carries the recalculated cart so the shopper can be
+            shown it without a second request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderRejected"
+
 components:
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      description: Identifier of the product the cart line refers to
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: The request was malformed, such as a quantity that is not a whole number
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    NotFound:
+      description: No such product, or the cart holds no line for it
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Conflict:
+      description: The product exists but is not available for purchase
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +221,260 @@ components:
       required:
         - status
 
+    ApiError:
+      type: object
+      description: A rejected request, with a stable machine-readable code.
+      properties:
+        code:
+          type: string
+          description: Stable identifier for the failure
+          examples:
+            - invalid_quantity
+            - unknown_product
+            - product_unavailable
+            - unknown_cart_line
+        message:
+          type: string
+          description: Human-readable explanation, not intended for shoppers
+      required:
+        - code
+        - message
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        priceCents:
+          type: integer
+          minimum: 0
+          description: GST-inclusive unit price in cents
+        available:
+          type: boolean
+          description: An unavailable product is shown as such and cannot be added to a cart
+      required:
+        - id
+        - name
+        - priceCents
+        - available
+
+    CartLine:
+      type: object
+      properties:
+        productId:
+          type: string
+        productName:
+          type: string
+        unitPriceCents:
+          type: integer
+          minimum: 0
+          description: GST-inclusive unit price in cents
+        quantity:
+          type: integer
+          minimum: 1
+        lineTotalCents:
+          type: integer
+          minimum: 0
+          description: Unit price multiplied by quantity, in cents
+      required:
+        - productId
+        - productName
+        - unitPriceCents
+        - quantity
+        - lineTotalCents
+
+    Cart:
+      type: object
+      description: |
+        A cart and everything derived from it. The order total is the
+        merchandise subtotal plus shipping; no tax is added, because every
+        amount already includes GST. `gstIncludedCents` discloses the GST
+        contained within the order total.
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartLine"
+        isEmpty:
+          type: boolean
+          description: When true, no pricing figures should be displayed
+        merchandiseSubtotalCents:
+          type: integer
+          minimum: 0
+          description: Sum of the line totals, GST-inclusive, excluding shipping
+        qualifyingAmountCents:
+          type: integer
+          minimum: 0
+          description: Amount assessed against the free-shipping threshold
+        shippingChargeCents:
+          type: integer
+          minimum: 0
+          description: Zero when the threshold waived the standard fee
+        shippingWaived:
+          type: boolean
+          description: True when the free-shipping threshold waived the fee
+        orderTotalCents:
+          type: integer
+          minimum: 0
+          description: Merchandise subtotal plus shipping
+        gstIncludedCents:
+          type: integer
+          minimum: 0
+          description: GST already contained in the order total, being that total divided by eleven
+        shortfallToFreeShippingCents:
+          type: integer
+          minimum: 1
+          description: |
+            Further merchandise required to earn free shipping. Absent once the
+            cart qualifies, and absent when the cart is empty.
+      required:
+        - lines
+        - isEmpty
+        - merchandiseSubtotalCents
+        - qualifyingAmountCents
+        - shippingChargeCents
+        - shippingWaived
+        - orderTotalCents
+        - gstIncludedCents
+
+    AddCartLineRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+          default: 1
+          description: Units to add. Accumulates onto an existing line for the same product.
+      required:
+        - productId
+
+    SetCartLineQuantityRequest:
+      type: object
+      properties:
+        quantity:
+          type: integer
+          minimum: 0
+          description: New quantity for the line. Zero removes it.
+      required:
+        - quantity
+
+    PlaceOrderRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        deliveryAddress:
+          type: string
+          minLength: 1
+        expectedTotalCents:
+          type: integer
+          minimum: 0
+          description: The order total the shopper was shown immediately before confirming
+      required:
+        - name
+        - email
+        - deliveryAddress
+        - expectedTotalCents
+
+    OrderLine:
+      type: object
+      properties:
+        productId:
+          type: string
+        productName:
+          type: string
+        unitPriceCents:
+          type: integer
+          minimum: 0
+        quantity:
+          type: integer
+          minimum: 1
+        lineTotalCents:
+          type: integer
+          minimum: 0
+      required:
+        - productId
+        - productName
+        - unitPriceCents
+        - quantity
+        - lineTotalCents
+
+    OrderRejected:
+      type: object
+      description: |
+        A rejected checkout. When the cart's price moved since it was shown,
+        `cart` carries the recalculated cart so the shopper can be shown the
+        new figures without a second request; absent when the cart was empty.
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        cart:
+          $ref: "#/components/schemas/Cart"
+      required:
+        - code
+        - message
+
+    Order:
+      type: object
+      description: |
+        A placed order. Every pricing figure is a frozen snapshot taken at the
+        moment of purchase -- it is not recomputed on later reads, so a
+        subsequent change to the GST rate or rounding rule cannot alter what
+        this receipt says the shopper was charged.
+      properties:
+        reference:
+          type: string
+          description: Human-readable order reference, e.g. "QC-00001"
+        placedAt:
+          type: string
+          format: date-time
+        name:
+          type: string
+        email:
+          type: string
+        deliveryAddress:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        merchandiseSubtotalCents:
+          type: integer
+          minimum: 0
+        qualifyingAmountCents:
+          type: integer
+          minimum: 0
+        shippingChargeCents:
+          type: integer
+          minimum: 0
+        shippingWaived:
+          type: boolean
+        orderTotalCents:
+          type: integer
+          minimum: 0
+        gstIncludedCents:
+          type: integer
+          minimum: 0
+      required:
+        - reference
+        - placedAt
+        - name
+        - email
+        - deliveryAddress
+        - lines
+        - merchandiseSubtotalCents
+        - qualifyingAmountCents
+        - shippingChargeCents
+        - shippingWaived
+        - orderTotalCents
+        - gstIncludedCents

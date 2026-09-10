@@ -7,6 +7,12 @@
       "path": "./lib/db"
     },
     {
+      "path": "./lib/pricing"
+    },
+    {
+      "path": "./lib/store"
+    },
+    {
       "path": "./lib/api-client-react"
     },
     {

@@ -27,25 +27,17 @@ if (!basePath) {
   );
 }
 
+// The cart travels in an httpOnly cookie, and fetch only sends cookies
+// same-origin. Proxying /api through the dev server means the browser sees a
+// single origin, so the cookie is sent without credentialed CORS.
+const apiProxyTarget = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:5000';
+
 export default defineConfig({
   base: basePath,
   plugins: [
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
-    ...(process.env.NODE_ENV !== 'production' &&
-    process.env.REPL_ID !== undefined
-      ? [
-          await import('@replit/vite-plugin-cartographer').then((m) =>
-            m.cartographer({
-              root: path.resolve(import.meta.dirname, '..'),
-            }),
-          ),
-          await import('@replit/vite-plugin-dev-banner').then((m) =>
-            m.devBanner(),
-          ),
-        ]
-      : []),
   ],
   resolve: {
     alias: {
@@ -72,10 +64,22 @@ export default defineConfig({
     fs: {
       strict: true,
     },
+    proxy: {
+      '/api': {
+        target: apiProxyTarget,
+        changeOrigin: false,
+      },
+    },
   },
   preview: {
     port,
     host: '0.0.0.0',
     allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: apiProxyTarget,
+        changeOrigin: false,
+      },
+    },
   },
 });

@@ -17,6 +17,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderLine } from './orderLine';
+import type { OrderShippingWaiverSource } from './orderShippingWaiverSource';
 
 /**
  * A placed order. Every pricing figure is a frozen snapshot taken at the
@@ -43,4 +44,13 @@ export interface Order {
   orderTotalCents: number;
   /** @minimum 0 */
   gstIncludedCents: number;
+  /** The promo code applied to this order, absent when none applied */
+  appliedPromoCode?: string;
+  /**
+     * Discount recorded on this order, absent when none applied
+     * @minimum 0
+     */
+  discountCents?: number;
+  /** What waived the standard fee on this order, absent when the fee applied */
+  shippingWaiverSource?: OrderShippingWaiverSource;
 }

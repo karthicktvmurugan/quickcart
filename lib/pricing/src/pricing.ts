@@ -38,9 +38,15 @@ export interface CartPricing {
   readonly qualifyingAmountCents: Cents;
   /** Shipping applied to this cart: zero when waived. */
   readonly shippingChargeCents: Cents;
-  /** True when the threshold waived the standard fee. */
+  /** True when the standard fee was waived, by the threshold or by a promo code. */
   readonly shippingWaived: boolean;
-  /** Merchandise subtotal plus shipping. No tax is added on top. */
+  /** What waived the standard fee: the threshold, a promo code, or null when the fee applies. */
+  readonly shippingWaiverSource: "threshold" | "promo" | null;
+  /** Discount taken off the merchandise subtotal by the applied promo code. Zero when none applies. */
+  readonly discountCents: Cents;
+  /** The recognised promo code applied to this pricing, or null when none applies. */
+  readonly appliedPromoCode: string | null;
+  /** Merchandise subtotal, less any discount, plus shipping. No tax is added on top. */
   readonly orderTotalCents: Cents;
   /** GST already contained within the order total. */
   readonly gstIncludedCents: Cents;
@@ -48,6 +54,55 @@ export interface CartPricing {
   readonly shortfallToFreeShippingCents: Cents | null;
   /** True when the cart holds no lines. */
   readonly isEmpty: boolean;
+}
+
+/** Percentage taken off the merchandise subtotal by the SAVE5 promo code. */
+export const SAVE5_PERCENT = 5;
+
+/**
+ * Normalises a shopper-entered promo code for matching: surrounding spaces are
+ * ignored and letter case does not matter.
+ */
+export function normalisePromoCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+/**
+ * The discount a recognised promo code takes off a merchandise subtotal, or
+ * zero when the code grants none. Only SAVE5 gives a monetary discount here;
+ * FREESHIP is a shipping rule and is added separately.
+ *
+ * SAVE5 is 5% of the undiscounted subtotal, rounded half up to the cent, using
+ * whole-cent arithmetic.
+ */
+export function promoDiscountCents(code: string | null, merchandiseSubtotalCents: Cents): Cents {
+  if (code !== "SAVE5") {
+    return 0;
+  }
+  assertCents(merchandiseSubtotalCents, "merchandise subtotal");
+  return Math.floor((merchandiseSubtotalCents * SAVE5_PERCENT + 50) / 100);
+}
+
+/** Why a promo code cannot be applied to a cart, as a stable reason. */
+export type PromoRejection = "unrecognised" | "shipping_already_free";
+
+/**
+ * Decides whether a code can be applied on entry, or returns why it cannot.
+ * Null means the code is accepted.
+ *
+ * FREESHIP is refused on a cart already at or above the threshold, where
+ * shipping is free anyway. Applying it to a cart below the threshold, and
+ * keeping it when the cart later qualifies, are both allowed.
+ */
+export function promoRejection(code: string, merchandiseSubtotalCents: Cents): PromoRejection | null {
+  const normalised = normalisePromoCode(code);
+  if (normalised !== "SAVE5" && normalised !== "FREESHIP") {
+    return "unrecognised";
+  }
+  if (normalised === "FREESHIP" && merchandiseSubtotalCents >= FREE_SHIPPING_THRESHOLD_CENTS) {
+    return "shipping_already_free";
+  }
+  return null;
 }
 
 /**
@@ -90,21 +145,20 @@ export function shortfall(qualifyingAmountCents: Cents): Cents | null {
 }
 
 /**
- * The GST contained within a GST-inclusive amount, rounded half up to the cent.
+ * The GST contained within a GST-inclusive amount, rounded up to the cent.
  *
  * Calculated once on the order total, never per line and summed: three lines
- * of 15c each round to 1c apiece for 3c, where the same cart priced on its
- * total gives 4c. One function producing one figure from one input keeps the
- * answer the specs fix.
+ * of 15c each would round to 1c apiece for 3c, where the same cart priced on
+ * its total gives 4c. One function producing one figure from one input keeps
+ * the answer the specs fix.
  *
- * `Math.round` is round-half-up for positive values. The exact tie is in any
- * case unreachable: total / 11 lands on x.5 only if 2 * total were odd, which
- * it never is, so every result sits at least 1/22 of a cent from a rounding
- * boundary and float noise cannot flip it.
+ * Rounds up using whole-cent arithmetic: for a non-negative integer n,
+ * ceil(n / 11) equals floor((n + 10) / 11), which avoids a float division
+ * deciding the rounding direction.
  */
 export function gstIncludedInTotal(totalCents: Cents): Cents {
   assertCents(totalCents, "order total");
-  return Math.round(totalCents / GST_DIVISOR);
+  return Math.floor((totalCents + GST_DIVISOR - 1) / GST_DIVISOR);
 }
 
 /**
@@ -116,7 +170,7 @@ export function gstIncludedInTotal(totalCents: Cents): Cents {
  * an empty cart never reports an A$5.99 total waiting to be rendered by
  * mistake.
  */
-export function priceCart(lines: readonly PriceableLine[]): CartPricing {
+export function priceCart(lines: readonly PriceableLine[], promoCode: string | null = null): CartPricing {
   const merchandiseSubtotalCents = merchandiseSubtotal(lines);
 
   if (lines.length === 0) {
@@ -125,6 +179,9 @@ export function priceCart(lines: readonly PriceableLine[]): CartPricing {
       qualifyingAmountCents: 0,
       shippingChargeCents: 0,
       shippingWaived: false,
+      shippingWaiverSource: null,
+      discountCents: 0,
+      appliedPromoCode: null,
       orderTotalCents: 0,
       gstIncludedCents: 0,
       shortfallToFreeShippingCents: null,
@@ -132,15 +189,31 @@ export function priceCart(lines: readonly PriceableLine[]): CartPricing {
     };
   }
 
+  // Unrecognised codes grant nothing here; rejecting them is the caller's job.
+  // Only one code applies, so the single promoCode argument is the whole set.
+  const normalised = promoCode === null ? null : normalisePromoCode(promoCode);
+  const appliedPromoCode = normalised === "SAVE5" || normalised === "FREESHIP" ? normalised : null;
+
+  // The threshold is assessed on the undiscounted subtotal, so a discount
+  // never removes free shipping.
   const qualifyingAmountCents = merchandiseSubtotalCents;
-  const shippingChargeCents = shippingCharge(qualifyingAmountCents);
-  const orderTotalCents = merchandiseSubtotalCents + shippingChargeCents;
+  const thresholdCharge = shippingCharge(qualifyingAmountCents);
+  // FREESHIP waives the standard fee on carts below the threshold. At or above
+  // it the fee is already waived, so the code adds nothing and the threshold is the source.
+  const promoWaivesFee = appliedPromoCode === "FREESHIP" && thresholdCharge > 0;
+  const shippingChargeCents = promoWaivesFee ? 0 : thresholdCharge;
+  const shippingWaiverSource = thresholdCharge === 0 ? "threshold" : promoWaivesFee ? "promo" : null;
+  const discountCents = promoDiscountCents(appliedPromoCode, merchandiseSubtotalCents);
+  const orderTotalCents = merchandiseSubtotalCents - discountCents + shippingChargeCents;
 
   return {
     merchandiseSubtotalCents,
     qualifyingAmountCents,
     shippingChargeCents,
     shippingWaived: shippingChargeCents === 0,
+    shippingWaiverSource,
+    discountCents,
+    appliedPromoCode,
     orderTotalCents,
     gstIncludedCents: gstIncludedInTotal(orderTotalCents),
     shortfallToFreeShippingCents: shortfall(qualifyingAmountCents),

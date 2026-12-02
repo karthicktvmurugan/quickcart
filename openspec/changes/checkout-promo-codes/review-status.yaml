@@ -1,0 +1,19 @@
+artifacts:
+  proposal:
+    status: confirmed
+    confirmed_on: 2026-11-27
+  specs:
+    status: confirmed
+    confirmed_on: 2026-11-27
+  design:
+    status: confirmed
+    confirmed_on: 2026-11-27
+  story-map:
+    status: confirmed
+    confirmed_on: 2026-11-29
+  stories:
+    status: confirmed
+    confirmed_on: 2026-11-27
+  tasks:
+    status: confirmed
+    confirmed_on: 2026-11-29

@@ -41,6 +41,7 @@ import type {
   OrderRejected,
   PlaceOrderRequest,
   Product,
+  QuoteCheckoutRequest,
   SetCartLineQuantityRequest
 } from './api.schemas';
 
@@ -523,6 +524,81 @@ export const useRemoveCartLine = <TError = ErrorType<NotFoundResponse>,
         TContext
       > => {
       return useMutation(getRemoveCartLineMutationOptions(options));
+    }
+
+export const getQuoteCheckoutUrl = () => {
+
+
+
+
+  return `/api/checkout/quote`
+}
+
+/**
+ * Returns the caller's cart repriced with the supplied promo code applied,
+ * so the shopper sees the discounted total before placing the order. Stateless:
+ * the cart and the stored order are not changed. An empty or absent code
+ * returns the cart priced without a discount.
+ * @summary Price the cart with a promo code, without placing an order
+ */
+export const quoteCheckout = async (quoteCheckoutRequest: QuoteCheckoutRequest, options?: Parameters<typeof customFetch>[1]): Promise<Cart> => {
+
+  return customFetch<Cart>(getQuoteCheckoutUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(quoteCheckoutRequest)
+  }
+);}
+
+
+
+
+
+export const getQuoteCheckoutMutationOptions = <TError = ErrorType<BadRequestResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quoteCheckout>>, TError,{data: BodyType<QuoteCheckoutRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof quoteCheckout>>, TError,{data: BodyType<QuoteCheckoutRequest>}, TContext> => {
+
+const mutationKey = ['quoteCheckout'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quoteCheckout>>, {data: BodyType<QuoteCheckoutRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  quoteCheckout(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuoteCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof quoteCheckout>>>
+    export type QuoteCheckoutMutationBody = BodyType<QuoteCheckoutRequest>
+    export type QuoteCheckoutMutationError = ErrorType<BadRequestResponse>
+
+    /**
+ * @summary Price the cart with a promo code, without placing an order
+ */
+export const useQuoteCheckout = <TError = ErrorType<BadRequestResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quoteCheckout>>, TError,{data: BodyType<QuoteCheckoutRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof quoteCheckout>>,
+        TError,
+        {data: BodyType<QuoteCheckoutRequest>},
+        TContext
+      > => {
+      return useMutation(getQuoteCheckoutMutationOptions(options));
     }
 
 export const getPlaceOrderUrl = () => {

@@ -481,3 +481,52 @@ describe("orders", () => {
     assert.notEqual(readBack?.pricing.gstIncludedCents, gstUnderHypotheticalRate);
   });
 });
+
+// Story 5 task 1.1 -- promo fields on the frozen order snapshot.
+describe("orders with promo fields", () => {
+  const contact = {
+    name: "Jo Shopper",
+    email: "jo@example.com",
+    deliveryAddress: "12 Wattle Street, Carlton VIC 3053",
+  };
+  const lines: OrderLineRecord[] = [
+    { productId: "kangaroo-paw-tote", productName: "Kangaroo Paw Tote Bag", unitPriceCents: 3000, quantity: 2 },
+    { productId: "lemon-myrtle-tea", productName: "Lemon Myrtle Tea", unitPriceCents: 1500, quantity: 1 },
+  ];
+
+  test("an order placed with a SAVE5 discount keeps its code, discount and waiver source", async () => {
+    const { store } = await freshStore();
+    const withPromo: OrderPricingSnapshot = {
+      merchandiseSubtotalCents: 7500,
+      qualifyingAmountCents: 7500,
+      shippingChargeCents: 0,
+      shippingWaived: true,
+      orderTotalCents: 7125,
+      gstIncludedCents: 648,
+      promoCode: "SAVE5",
+      discountCents: 375,
+      shippingWaiverSource: "threshold",
+    };
+    const order = await store.placeOrder({ token: newCartToken(), contact, lines, pricing: withPromo, placedAt: "2026-12-01T00:00:00.000Z" });
+    const read = await store.findOrder(order.reference);
+    assert.equal(read?.pricing.promoCode, "SAVE5");
+    assert.equal(read?.pricing.discountCents, 375);
+    assert.equal(read?.pricing.shippingWaiverSource, "threshold");
+  });
+
+  test("an order placed without promo fields reads back with those fields absent", async () => {
+    const { store } = await freshStore();
+    const plain: OrderPricingSnapshot = {
+      merchandiseSubtotalCents: 7500,
+      qualifyingAmountCents: 7500,
+      shippingChargeCents: 0,
+      shippingWaived: true,
+      orderTotalCents: 7500,
+      gstIncludedCents: 682,
+    };
+    const order = await store.placeOrder({ token: newCartToken(), contact, lines, pricing: plain, placedAt: "2026-12-01T00:00:00.000Z" });
+    const read = await store.findOrder(order.reference);
+    assert.equal(read?.pricing.promoCode, undefined);
+    assert.equal(read?.pricing.discountCents, undefined);
+  });
+});

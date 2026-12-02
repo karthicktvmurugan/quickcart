@@ -17,6 +17,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CartLine } from './cartLine';
+import type { CartShippingWaiverSource } from './cartShippingWaiverSource';
 
 /**
  * A cart and everything derived from it. The order total is the
@@ -61,4 +62,13 @@ export interface Cart {
      * @minimum 1
      */
   shortfallToFreeShippingCents?: number;
+  /** The promo code applied to this pricing, absent when none applies */
+  appliedPromoCode?: string;
+  /**
+     * Discount taken off the merchandise subtotal by the applied promo code, absent when none applies
+     * @minimum 0
+     */
+  discountCents?: number;
+  /** What waived the standard fee, absent when the fee applies */
+  shippingWaiverSource?: CartShippingWaiverSource;
 }

@@ -145,6 +145,32 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /checkout/quote:
+    post:
+      operationId: quoteCheckout
+      tags: [checkout]
+      summary: Price the cart with a promo code, without placing an order
+      description: |
+        Returns the caller's cart repriced with the supplied promo code applied,
+        so the shopper sees the discounted total before placing the order. Stateless:
+        the cart and the stored order are not changed. An empty or absent code
+        returns the cart priced without a discount.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteCheckoutRequest"
+      responses:
+        "200":
+          description: The cart priced with the code applied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   /checkout:
     post:
       operationId: placeOrder
@@ -329,6 +355,17 @@ components:
           description: |
             Further merchandise required to earn free shipping. Absent once the
             cart qualifies, and absent when the cart is empty.
+        appliedPromoCode:
+          type: string
+          description: The promo code applied to this pricing, absent when none applies
+        discountCents:
+          type: integer
+          minimum: 0
+          description: Discount taken off the merchandise subtotal by the applied promo code, absent when none applies
+        shippingWaiverSource:
+          type: string
+          enum: [threshold, promo]
+          description: What waived the standard fee, absent when the fee applies
       required:
         - lines
         - isEmpty
@@ -338,6 +375,13 @@ components:
         - shippingWaived
         - orderTotalCents
         - gstIncludedCents
+
+    QuoteCheckoutRequest:
+      type: object
+      properties:
+        promoCode:
+          type: string
+          description: Promo code to apply. Matched case-insensitively, ignoring surrounding spaces. Omit or leave empty for no code.
 
     AddCartLineRequest:
       type: object
@@ -378,6 +422,9 @@ components:
           type: integer
           minimum: 0
           description: The order total the shopper was shown immediately before confirming
+        promoCode:
+          type: string
+          description: The promo code the shopper applied at checkout, omitted when none applies
       required:
         - name
         - email
@@ -465,6 +512,17 @@ components:
         gstIncludedCents:
           type: integer
           minimum: 0
+        appliedPromoCode:
+          type: string
+          description: The promo code applied to this order, absent when none applied
+        discountCents:
+          type: integer
+          minimum: 0
+          description: Discount recorded on this order, absent when none applied
+        shippingWaiverSource:
+          type: string
+          enum: [threshold, promo]
+          description: What waived the standard fee on this order, absent when the fee applied
       required:
         - reference
         - placedAt

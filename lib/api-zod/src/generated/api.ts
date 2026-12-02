@@ -67,6 +67,8 @@ export const getCartResponseOrderTotalCentsMin = 0;
 export const getCartResponseGstIncludedCentsMin = 0;
 
 
+export const getCartResponseDiscountCentsMin = 0;
+
 
 
 export const GetCartResponse = zod.object({
@@ -84,7 +86,10 @@ export const GetCartResponse = zod.object({
   "shippingWaived": zod.boolean().describe('True when the free-shipping threshold waived the fee'),
   "orderTotalCents": zod.number().int().min(getCartResponseOrderTotalCentsMin).describe('Merchandise subtotal plus shipping'),
   "gstIncludedCents": zod.number().int().min(getCartResponseGstIncludedCentsMin).describe('GST already contained in the order total, being that total divided by eleven'),
-  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n')
+  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n'),
+  "appliedPromoCode": zod.string().optional().describe('The promo code applied to this pricing, absent when none applies'),
+  "discountCents": zod.number().int().min(getCartResponseDiscountCentsMin).optional().describe('Discount taken off the merchandise subtotal by the applied promo code, absent when none applies'),
+  "shippingWaiverSource": zod.enum(['threshold', 'promo']).optional().describe('What waived the standard fee, absent when the fee applies')
 }).describe('A cart and everything derived from it. The order total is the\nmerchandise subtotal plus shipping; no tax is added, because every\namount already includes GST. `gstIncludedCents` discloses the GST\ncontained within the order total.\n')
 
 
@@ -119,6 +124,8 @@ export const addCartLineResponseOrderTotalCentsMin = 0;
 export const addCartLineResponseGstIncludedCentsMin = 0;
 
 
+export const addCartLineResponseDiscountCentsMin = 0;
+
 
 
 export const AddCartLineResponse = zod.object({
@@ -136,7 +143,10 @@ export const AddCartLineResponse = zod.object({
   "shippingWaived": zod.boolean().describe('True when the free-shipping threshold waived the fee'),
   "orderTotalCents": zod.number().int().min(addCartLineResponseOrderTotalCentsMin).describe('Merchandise subtotal plus shipping'),
   "gstIncludedCents": zod.number().int().min(addCartLineResponseGstIncludedCentsMin).describe('GST already contained in the order total, being that total divided by eleven'),
-  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n')
+  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n'),
+  "appliedPromoCode": zod.string().optional().describe('The promo code applied to this pricing, absent when none applies'),
+  "discountCents": zod.number().int().min(addCartLineResponseDiscountCentsMin).optional().describe('Discount taken off the merchandise subtotal by the applied promo code, absent when none applies'),
+  "shippingWaiverSource": zod.enum(['threshold', 'promo']).optional().describe('What waived the standard fee, absent when the fee applies')
 }).describe('A cart and everything derived from it. The order total is the\nmerchandise subtotal plus shipping; no tax is added, because every\namount already includes GST. `gstIncludedCents` discloses the GST\ncontained within the order total.\n')
 
 
@@ -172,6 +182,8 @@ export const setCartLineQuantityResponseOrderTotalCentsMin = 0;
 export const setCartLineQuantityResponseGstIncludedCentsMin = 0;
 
 
+export const setCartLineQuantityResponseDiscountCentsMin = 0;
+
 
 
 export const SetCartLineQuantityResponse = zod.object({
@@ -189,7 +201,10 @@ export const SetCartLineQuantityResponse = zod.object({
   "shippingWaived": zod.boolean().describe('True when the free-shipping threshold waived the fee'),
   "orderTotalCents": zod.number().int().min(setCartLineQuantityResponseOrderTotalCentsMin).describe('Merchandise subtotal plus shipping'),
   "gstIncludedCents": zod.number().int().min(setCartLineQuantityResponseGstIncludedCentsMin).describe('GST already contained in the order total, being that total divided by eleven'),
-  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n')
+  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n'),
+  "appliedPromoCode": zod.string().optional().describe('The promo code applied to this pricing, absent when none applies'),
+  "discountCents": zod.number().int().min(setCartLineQuantityResponseDiscountCentsMin).optional().describe('Discount taken off the merchandise subtotal by the applied promo code, absent when none applies'),
+  "shippingWaiverSource": zod.enum(['threshold', 'promo']).optional().describe('What waived the standard fee, absent when the fee applies')
 }).describe('A cart and everything derived from it. The order total is the\nmerchandise subtotal plus shipping; no tax is added, because every\namount already includes GST. `gstIncludedCents` discloses the GST\ncontained within the order total.\n')
 
 
@@ -216,6 +231,8 @@ export const removeCartLineResponseOrderTotalCentsMin = 0;
 export const removeCartLineResponseGstIncludedCentsMin = 0;
 
 
+export const removeCartLineResponseDiscountCentsMin = 0;
+
 
 
 export const RemoveCartLineResponse = zod.object({
@@ -233,7 +250,63 @@ export const RemoveCartLineResponse = zod.object({
   "shippingWaived": zod.boolean().describe('True when the free-shipping threshold waived the fee'),
   "orderTotalCents": zod.number().int().min(removeCartLineResponseOrderTotalCentsMin).describe('Merchandise subtotal plus shipping'),
   "gstIncludedCents": zod.number().int().min(removeCartLineResponseGstIncludedCentsMin).describe('GST already contained in the order total, being that total divided by eleven'),
-  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n')
+  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n'),
+  "appliedPromoCode": zod.string().optional().describe('The promo code applied to this pricing, absent when none applies'),
+  "discountCents": zod.number().int().min(removeCartLineResponseDiscountCentsMin).optional().describe('Discount taken off the merchandise subtotal by the applied promo code, absent when none applies'),
+  "shippingWaiverSource": zod.enum(['threshold', 'promo']).optional().describe('What waived the standard fee, absent when the fee applies')
+}).describe('A cart and everything derived from it. The order total is the\nmerchandise subtotal plus shipping; no tax is added, because every\namount already includes GST. `gstIncludedCents` discloses the GST\ncontained within the order total.\n')
+
+
+/**
+ * Returns the caller's cart repriced with the supplied promo code applied,
+ * so the shopper sees the discounted total before placing the order. Stateless:
+ * the cart and the stored order are not changed. An empty or absent code
+ * returns the cart priced without a discount.
+ * @summary Price the cart with a promo code, without placing an order
+ */
+export const QuoteCheckoutBody = zod.object({
+  "promoCode": zod.string().optional().describe('Promo code to apply. Matched case-insensitively, ignoring surrounding spaces. Omit or leave empty for no code.')
+})
+
+export const quoteCheckoutResponseLinesItemUnitPriceCentsMin = 0;
+
+
+export const quoteCheckoutResponseLinesItemLineTotalCentsMin = 0;
+
+export const quoteCheckoutResponseMerchandiseSubtotalCentsMin = 0;
+
+export const quoteCheckoutResponseQualifyingAmountCentsMin = 0;
+
+export const quoteCheckoutResponseShippingChargeCentsMin = 0;
+
+export const quoteCheckoutResponseOrderTotalCentsMin = 0;
+
+export const quoteCheckoutResponseGstIncludedCentsMin = 0;
+
+
+export const quoteCheckoutResponseDiscountCentsMin = 0;
+
+
+
+export const QuoteCheckoutResponse = zod.object({
+  "lines": zod.array(zod.object({
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "unitPriceCents": zod.number().int().min(quoteCheckoutResponseLinesItemUnitPriceCentsMin).describe('GST-inclusive unit price in cents'),
+  "quantity": zod.number().int().min(1),
+  "lineTotalCents": zod.number().int().min(quoteCheckoutResponseLinesItemLineTotalCentsMin).describe('Unit price multiplied by quantity, in cents')
+})),
+  "isEmpty": zod.boolean().describe('When true, no pricing figures should be displayed'),
+  "merchandiseSubtotalCents": zod.number().int().min(quoteCheckoutResponseMerchandiseSubtotalCentsMin).describe('Sum of the line totals, GST-inclusive, excluding shipping'),
+  "qualifyingAmountCents": zod.number().int().min(quoteCheckoutResponseQualifyingAmountCentsMin).describe('Amount assessed against the free-shipping threshold'),
+  "shippingChargeCents": zod.number().int().min(quoteCheckoutResponseShippingChargeCentsMin).describe('Zero when the threshold waived the standard fee'),
+  "shippingWaived": zod.boolean().describe('True when the free-shipping threshold waived the fee'),
+  "orderTotalCents": zod.number().int().min(quoteCheckoutResponseOrderTotalCentsMin).describe('Merchandise subtotal plus shipping'),
+  "gstIncludedCents": zod.number().int().min(quoteCheckoutResponseGstIncludedCentsMin).describe('GST already contained in the order total, being that total divided by eleven'),
+  "shortfallToFreeShippingCents": zod.number().int().min(1).optional().describe('Further merchandise required to earn free shipping. Absent once the\ncart qualifies, and absent when the cart is empty.\n'),
+  "appliedPromoCode": zod.string().optional().describe('The promo code applied to this pricing, absent when none applies'),
+  "discountCents": zod.number().int().min(quoteCheckoutResponseDiscountCentsMin).optional().describe('Discount taken off the merchandise subtotal by the applied promo code, absent when none applies'),
+  "shippingWaiverSource": zod.enum(['threshold', 'promo']).optional().describe('What waived the standard fee, absent when the fee applies')
 }).describe('A cart and everything derived from it. The order total is the\nmerchandise subtotal plus shipping; no tax is added, because every\namount already includes GST. `gstIncludedCents` discloses the GST\ncontained within the order total.\n')
 
 
@@ -255,7 +328,8 @@ export const PlaceOrderBody = zod.object({
   "name": zod.string().min(1),
   "email": zod.string().email(),
   "deliveryAddress": zod.string().min(1),
-  "expectedTotalCents": zod.number().int().min(placeOrderBodyExpectedTotalCentsMin).describe('The order total the shopper was shown immediately before confirming')
+  "expectedTotalCents": zod.number().int().min(placeOrderBodyExpectedTotalCentsMin).describe('The order total the shopper was shown immediately before confirming'),
+  "promoCode": zod.string().optional().describe('The promo code the shopper applied at checkout, omitted when none applies')
 })
 
 export const placeOrderResponseLinesItemUnitPriceCentsMin = 0;
@@ -272,6 +346,8 @@ export const placeOrderResponseShippingChargeCentsMin = 0;
 export const placeOrderResponseOrderTotalCentsMin = 0;
 
 export const placeOrderResponseGstIncludedCentsMin = 0;
+
+export const placeOrderResponseDiscountCentsMin = 0;
 
 
 
@@ -293,7 +369,10 @@ export const PlaceOrderResponse = zod.object({
   "shippingChargeCents": zod.number().int().min(placeOrderResponseShippingChargeCentsMin),
   "shippingWaived": zod.boolean(),
   "orderTotalCents": zod.number().int().min(placeOrderResponseOrderTotalCentsMin),
-  "gstIncludedCents": zod.number().int().min(placeOrderResponseGstIncludedCentsMin)
+  "gstIncludedCents": zod.number().int().min(placeOrderResponseGstIncludedCentsMin),
+  "appliedPromoCode": zod.string().optional().describe('The promo code applied to this order, absent when none applied'),
+  "discountCents": zod.number().int().min(placeOrderResponseDiscountCentsMin).optional().describe('Discount recorded on this order, absent when none applied'),
+  "shippingWaiverSource": zod.enum(['threshold', 'promo']).optional().describe('What waived the standard fee on this order, absent when the fee applied')
 }).describe('A placed order. Every pricing figure is a frozen snapshot taken at the\nmoment of purchase -- it is not recomputed on later reads, so a\nsubsequent change to the GST rate or rounding rule cannot alter what\nthis receipt says the shopper was charged.\n')
 
 

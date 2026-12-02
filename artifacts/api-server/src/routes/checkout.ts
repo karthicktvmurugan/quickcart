@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 
-import { PlaceOrderBody, type Order } from "@workspace/api-zod";
+import { PlaceOrderBody, QuoteCheckoutBody, type Order } from "@workspace/api-zod";
+import { promoRejection } from "@workspace/pricing";
 
 import { sendError, sendStoreError } from "../lib/api-error";
 import { priceCartForToken } from "../lib/cart-view";
@@ -24,9 +25,21 @@ router.post("/checkout", async (req, res) => {
 
   const store = await getStore();
 
+  // The code is re-checked only for being recognised. A FREESHIP applied while
+  // the cart was below the threshold must still count after the cart qualifies,
+  // so the entry-time eligibility rule is not applied here.
+  const promoCode = parsed.data.promoCode?.trim() ? parsed.data.promoCode : null;
+  if (promoCode !== null) {
+    const { view: unpriced } = await priceCartForToken(store, token, null);
+    if (promoRejection(promoCode, unpriced.merchandiseSubtotalCents) === "unrecognised") {
+      sendError(res, 400, "promo_code_not_valid", "This code is not valid.");
+      return;
+    }
+  }
+
   // Repriced from live product records, not from anything the client sent --
   // the price the shopper confirms is the price charged, never a stale one.
-  const { view, orderLines } = await priceCartForToken(store, token);
+  const { view, orderLines } = await priceCartForToken(store, token, promoCode);
 
   if (view.orderTotalCents !== parsed.data.expectedTotalCents) {
     // Carries the recalculated cart so the shopper can be shown the new
@@ -56,6 +69,9 @@ router.post("/checkout", async (req, res) => {
         shippingWaived: view.shippingWaived,
         orderTotalCents: view.orderTotalCents,
         gstIncludedCents: view.gstIncludedCents,
+        promoCode: view.appliedPromoCode,
+        discountCents: view.discountCents,
+        shippingWaiverSource: view.shippingWaiverSource,
       },
       placedAt: new Date().toISOString(),
     });
@@ -79,6 +95,11 @@ router.post("/checkout", async (req, res) => {
       shippingWaived: order.pricing.shippingWaived,
       orderTotalCents: order.pricing.orderTotalCents,
       gstIncludedCents: order.pricing.gstIncludedCents,
+      ...(order.pricing.promoCode !== undefined ? { appliedPromoCode: order.pricing.promoCode } : {}),
+      ...(order.pricing.discountCents !== undefined ? { discountCents: order.pricing.discountCents } : {}),
+      ...(order.pricing.shippingWaiverSource !== undefined
+        ? { shippingWaiverSource: order.pricing.shippingWaiverSource }
+        : {}),
     };
 
     res.status(201).json(body);
@@ -88,6 +109,37 @@ router.post("/checkout", async (req, res) => {
     }
     throw error;
   }
+});
+
+router.post("/checkout/quote", async (req, res) => {
+  const parsed = QuoteCheckoutBody.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    sendError(res, 400, "invalid_request", parsed.error.message);
+    return;
+  }
+
+  // Read-only: prices the cart with the code applied and changes nothing stored.
+  const store = await getStore();
+  const token = readCartToken(req) ?? "";
+  const promoCode = parsed.data.promoCode?.trim() ? parsed.data.promoCode : null;
+
+  // A code is checked on entry only. A rejection leaves whatever the shopper
+  // already has applied untouched, because nothing is stored here.
+  if (promoCode !== null) {
+    const { view: unpriced } = await priceCartForToken(store, token, null);
+    const rejection = promoRejection(promoCode, unpriced.merchandiseSubtotalCents);
+    if (rejection === "unrecognised") {
+      sendError(res, 400, "promo_code_not_valid", "This code is not valid.");
+      return;
+    }
+    if (rejection === "shipping_already_free") {
+      sendError(res, 400, "promo_code_not_applicable", "Shipping is already free on this order.");
+      return;
+    }
+  }
+
+  const { view } = await priceCartForToken(store, token, promoCode);
+  res.json(view);
 });
 
 export default router;

@@ -21,6 +21,9 @@ export function PricingSummary({ cart }: { cart: Cart }) {
   return (
     <dl className="space-y-2 text-sm" data-testid="pricing-summary">
       <Row label="Subtotal" testId="summary-subtotal" value={formatAud(cart.merchandiseSubtotalCents)} />
+      {cart.discountCents !== undefined && cart.discountCents > 0 ? (
+        <Row label="Discount" testId="summary-discount" value={formatAud(-cart.discountCents)} emphasis />
+      ) : null}
       <Row
         label="Shipping"
         testId="summary-shipping"

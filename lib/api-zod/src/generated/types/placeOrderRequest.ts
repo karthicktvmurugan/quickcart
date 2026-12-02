@@ -28,4 +28,6 @@ export interface PlaceOrderRequest {
      * @minimum 0
      */
   expectedTotalCents: number;
+  /** The promo code the shopper applied at checkout, omitted when none applies */
+  promoCode?: string;
 }

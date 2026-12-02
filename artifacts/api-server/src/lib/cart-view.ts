@@ -19,7 +19,11 @@ export interface PricedCart {
  * All arithmetic comes from `@workspace/pricing`; nothing here computes a
  * total or a GST figure of its own.
  */
-export async function priceCartForToken(store: QuickCartStore, token: string): Promise<PricedCart> {
+export async function priceCartForToken(
+  store: QuickCartStore,
+  token: string,
+  promoCode: string | null = null,
+): Promise<PricedCart> {
   const [cart, products] = await Promise.all([store.getCart(token), store.listProducts()]);
   const productsById = new Map(products.map((product) => [product.id, product]));
 
@@ -51,7 +55,7 @@ export async function priceCartForToken(store: QuickCartStore, token: string): P
     priceable.push({ unitPriceCents: product.priceCents, quantity: line.quantity });
   }
 
-  const pricing = priceCart(priceable);
+  const pricing = priceCart(priceable, promoCode);
 
   const view: Cart = {
     lines,
@@ -63,6 +67,15 @@ export async function priceCartForToken(store: QuickCartStore, token: string): P
     orderTotalCents: pricing.orderTotalCents,
     gstIncludedCents: pricing.gstIncludedCents,
   };
+
+  // Promo fields are omitted rather than null when no code applies.
+  if (pricing.appliedPromoCode !== null) {
+    view.appliedPromoCode = pricing.appliedPromoCode;
+    view.discountCents = pricing.discountCents;
+  }
+  if (pricing.shippingWaiverSource !== null) {
+    view.shippingWaiverSource = pricing.shippingWaiverSource;
+  }
 
   // Omitted rather than null once the cart qualifies, so the contract carries
   // "no shortfall" by absence.

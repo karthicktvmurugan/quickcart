@@ -41,6 +41,13 @@ export interface OrderPricingSnapshot {
   shippingWaived: boolean;
   orderTotalCents: Cents;
   gstIncludedCents: Cents;
+  /**
+   * Promo fields are optional: orders placed before promo codes existed have
+   * none of them, and read as no code, a zero discount and no recorded source.
+   */
+  promoCode?: string;
+  discountCents?: Cents;
+  shippingWaiverSource?: "threshold" | "promo";
 }
 
 export interface OrderLineRecord {

@@ -60,6 +60,17 @@ export interface CartLine {
 }
 
 /**
+ * What waived the standard fee, absent when the fee applies
+ */
+export type CartShippingWaiverSource = typeof CartShippingWaiverSource[keyof typeof CartShippingWaiverSource];
+
+
+export const CartShippingWaiverSource = {
+  threshold: 'threshold',
+  promo: 'promo',
+} as const;
+
+/**
  * A cart and everything derived from it. The order total is the
  * merchandise subtotal plus shipping; no tax is added, because every
  * amount already includes GST. `gstIncludedCents` discloses the GST
@@ -102,6 +113,20 @@ export interface Cart {
      * @minimum 1
      */
   shortfallToFreeShippingCents?: number;
+  /** The promo code applied to this pricing, absent when none applies */
+  appliedPromoCode?: string;
+  /**
+     * Discount taken off the merchandise subtotal by the applied promo code, absent when none applies
+     * @minimum 0
+     */
+  discountCents?: number;
+  /** What waived the standard fee, absent when the fee applies */
+  shippingWaiverSource?: CartShippingWaiverSource;
+}
+
+export interface QuoteCheckoutRequest {
+  /** Promo code to apply. Matched case-insensitively, ignoring surrounding spaces. Omit or leave empty for no code. */
+  promoCode?: string;
 }
 
 export interface AddCartLineRequest {
@@ -132,6 +157,8 @@ export interface PlaceOrderRequest {
      * @minimum 0
      */
   expectedTotalCents: number;
+  /** The promo code the shopper applied at checkout, omitted when none applies */
+  promoCode?: string;
 }
 
 export interface OrderLine {
@@ -155,6 +182,17 @@ export interface OrderRejected {
   message: string;
   cart?: Cart;
 }
+
+/**
+ * What waived the standard fee on this order, absent when the fee applied
+ */
+export type OrderShippingWaiverSource = typeof OrderShippingWaiverSource[keyof typeof OrderShippingWaiverSource];
+
+
+export const OrderShippingWaiverSource = {
+  threshold: 'threshold',
+  promo: 'promo',
+} as const;
 
 /**
  * A placed order. Every pricing figure is a frozen snapshot taken at the
@@ -181,6 +219,15 @@ export interface Order {
   orderTotalCents: number;
   /** @minimum 0 */
   gstIncludedCents: number;
+  /** The promo code applied to this order, absent when none applied */
+  appliedPromoCode?: string;
+  /**
+     * Discount recorded on this order, absent when none applied
+     * @minimum 0
+     */
+  discountCents?: number;
+  /** What waived the standard fee on this order, absent when the fee applied */
+  shippingWaiverSource?: OrderShippingWaiverSource;
 }
 
 /**

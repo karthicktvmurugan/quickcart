@@ -74,9 +74,23 @@ export default function OrderConfirmedPage() {
             <div className="flex justify-between">
               <dt className="text-gray-700">Shipping</dt>
               <dd className="text-gray-900" data-testid="confirmed-shipping">
-                {order.shippingWaived ? 'FREE' : formatAud(order.shippingChargeCents)}
+                {order.shippingWaived
+                  ? order.shippingWaiverSource === 'promo'
+                    ? 'FREE (FREESHIP code)'
+                    : 'FREE'
+                  : formatAud(order.shippingChargeCents)}
               </dd>
             </div>
+            {order.appliedPromoCode !== undefined && order.discountCents !== undefined ? (
+              <div className="flex justify-between">
+                <dt className="text-gray-700">
+                  Discount (<span data-testid="confirmed-promo-code">{order.appliedPromoCode}</span>)
+                </dt>
+                <dd className="text-gray-900" data-testid="confirmed-discount">
+                  {formatAud(-order.discountCents)}
+                </dd>
+              </div>
+            ) : null}
             <Separator className="my-1" />
             <div className="flex items-baseline justify-between">
               <dt className="text-base font-semibold text-gray-900">Total</dt>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { useGetCart, usePlaceOrder, type OrderRejected } from '@workspace/api-client-react';
+import { useGetCart, usePlaceOrder, useQuoteCheckout, type Cart, type OrderRejected } from '@workspace/api-client-react';
 import { formatAud } from '@workspace/pricing';
 
 import { CONFIRMED_ORDER_QUERY_KEY } from '@/lib/confirmed-order';
@@ -25,6 +25,25 @@ export default function CheckoutPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+
+  // The promo code is held only for this checkout step; the cart never stores it.
+  const [promoInput, setPromoInput] = useState('');
+  const [quote, setQuote] = useState<Cart | null>(null);
+
+  const quoteCheckout = useQuoteCheckout({
+    mutation: {
+      onSuccess: (priced) => setQuote(priced),
+      onError: (error) => {
+        // A rejected code leaves any code already applied in place: the quote is only replaced on success.
+        const data = error.data as { code?: string; message?: string } | undefined;
+        toast({
+          title: data?.code === 'promo_code_not_applicable' ? 'Code not needed' : 'Code not applied',
+          description: data?.message ?? 'Please try again.',
+          variant: 'destructive',
+        });
+      },
+    },
+  });
 
   const placeOrder = usePlaceOrder({
     mutation: {
@@ -78,6 +97,14 @@ export default function CheckoutPage() {
     );
   }
 
+  const handleApplyPromo = (event: FormEvent) => {
+    event.preventDefault();
+    quoteCheckout.mutate({ data: { promoCode: promoInput } });
+  };
+
+  // What the shopper sees: the quoted cart while a code is applied, otherwise the cart.
+  const displayed: Cart = quote ?? cart;
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     placeOrder.mutate({
@@ -85,9 +112,11 @@ export default function CheckoutPage() {
         name,
         email,
         deliveryAddress,
+        // The code the shopper applied, so the server prices the order the same way.
+        promoCode: displayed.appliedPromoCode,
         // The total the shopper is looking at right now -- the server
         // rejects the order if this no longer matches its own recalculation.
-        expectedTotalCents: cart.orderTotalCents,
+        expectedTotalCents: displayed.orderTotalCents,
       },
     });
   };
@@ -132,7 +161,7 @@ export default function CheckoutPage() {
                 />
               </div>
               <Button type="submit" className="w-full" disabled={placeOrder.isPending} data-testid="place-order">
-                {placeOrder.isPending ? 'Placing order…' : `Place order — ${formatAud(cart.orderTotalCents)}`}
+                {placeOrder.isPending ? 'Placing order…' : `Place order — ${formatAud(displayed.orderTotalCents)}`}
               </Button>
               <p className="text-center text-xs text-gray-500">
                 No account needed. We only use these details for this order.
@@ -143,7 +172,22 @@ export default function CheckoutPage() {
 
         <Card>
           <CardContent className="pt-6">
-            <PricingSummary cart={cart} />
+            <form onSubmit={handleApplyPromo} className="mb-4 flex gap-2" data-testid="promo-form">
+              <Label htmlFor="checkout-promo" className="sr-only">
+                Promo code
+              </Label>
+              <Input
+                id="checkout-promo"
+                value={promoInput}
+                onChange={(event) => setPromoInput(event.target.value)}
+                placeholder="Promo code"
+                data-testid="promo-input"
+              />
+              <Button type="submit" variant="outline" disabled={quoteCheckout.isPending} data-testid="promo-apply">
+                Apply
+              </Button>
+            </form>
+            <PricingSummary cart={displayed} />
           </CardContent>
         </Card>
       </div>
